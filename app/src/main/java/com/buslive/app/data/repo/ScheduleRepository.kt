@@ -10,6 +10,9 @@ import com.buslive.app.domain.model.Ride
 import com.buslive.app.domain.model.RideStop
 import com.buslive.app.domain.model.RouteNames
 import com.buslive.app.domain.util.TimeUtil
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.time.Duration
@@ -26,7 +29,7 @@ class ScheduleRepository @Inject constructor(
     private val api: StrideApi,
     private val static: StaticDataRepository,
 ) {
-    private val limiter = Semaphore(4)
+    private val limiter = Semaphore(6)
     private val rideStopsCache = LruCache<Long, List<RideStop>>(96)
     private val ridesCache = LruCache<Long, List<Ride>>(96)
     private val arrivalsCache = ConcurrentHashMap<String, Pair<Long, List<Arrival>>>()
@@ -41,8 +44,9 @@ class ScheduleRepository @Inject constructor(
         to: Instant = Instant.now().plus(Duration.ofHours(3)),
         includeDropOffOnly: Boolean = false,
         maxAgeMs: Long = 60_000,
+        limit: Int = 400,
     ): List<Arrival> {
-        val key = "$stopCode|${from.epochSecond / 60}|${to.epochSecond / 60}|$includeDropOffOnly"
+        val key = "$stopCode|${from.epochSecond / 60}|${to.epochSecond / 60}|$includeDropOffOnly|$limit"
         arrivalsCache[key]?.let { (at, list) ->
             if (System.currentTimeMillis() - at < maxAgeMs) return list
         }
@@ -51,7 +55,7 @@ class ScheduleRepository @Inject constructor(
                 stopCode = stopCode,
                 arrivalFrom = TimeUtil.toApi(from),
                 arrivalTo = TimeUtil.toApi(to),
-                limit = 400,
+                limit = limit,
             )
         }
         val list = rows
@@ -69,6 +73,37 @@ class ScheduleRepository @Inject constructor(
         val list = rows.mapNotNull { it.toRideStop() }.sortedBy { it.sequence }
         if (list.isNotEmpty()) rideStopsCache.put(rideId, list)
         return list
+    }
+
+    /**
+     * Stop lists of many rides with few requests (40 rides per request, in parallel).
+     * [around] must be within ~8 h of the rides' times.
+     */
+    suspend fun rideStops(rideIds: Collection<Long>, around: Instant): Map<Long, List<RideStop>> = coroutineScope {
+        val out = HashMap<Long, List<RideStop>>()
+        val missing = rideIds.distinct().filter { id -> rideStopsCache.get(id)?.also { out[id] = it } == null }
+        missing.chunked(40).map { chunk ->
+            async {
+                runCatching {
+                    limiter.withPermit {
+                        api.rideStopsOfRides(
+                            rideIds = chunk.joinToString(","),
+                            arrivalFrom = TimeUtil.toApi(around.minus(Duration.ofHours(8))),
+                            arrivalTo = TimeUtil.toApi(around.plus(Duration.ofHours(14))),
+                        )
+                    }
+                }.getOrDefault(emptyList())
+            }
+        }.awaitAll().flatten()
+            .groupBy { it.rideId }
+            .forEach { (id, rows) ->
+                val list = rows.mapNotNull { it.toRideStop() }.sortedBy { it.sequence }
+                if (list.isNotEmpty()) {
+                    rideStopsCache.put(id, list)
+                    out[id] = list
+                }
+            }
+        out
     }
 
     private val rawRidesCache = LruCache<Long, List<com.buslive.app.data.api.GtfsRideDto>>(96)
@@ -165,11 +200,11 @@ class ScheduleRepository @Inject constructor(
     }
 }
 
-private fun GtfsRideStopDto.toArrival(): Arrival? {
+internal fun GtfsRideStopDto.toArrival(): Arrival? {
     val planned = TimeUtil.parse(arrivalTime) ?: return null
     return Arrival(
         lineRef = lineRef ?: return null,
-        shortName = routeShortName.orEmpty(),
+        shortName = RouteNames.shortName(routeShortName, routeType),
         operatorRef = operatorRef ?: 0,
         agencyName = agencyName.orEmpty(),
         destination = RouteNames.destination(routeLongName.orEmpty()),
@@ -182,10 +217,12 @@ private fun GtfsRideStopDto.toArrival(): Arrival? {
         stopSequence = stopSequence,
         shapeDistM = shapeDistTraveled ?: if (stopSequence == 1) 0 else null,
         dropOffAllowed = dropOffType != 1,
+        pickupAllowed = pickupType != 1,
+        routeType = routeType,
     )
 }
 
-private fun GtfsRideStopDto.toRideStop(): RideStop? {
+internal fun GtfsRideStopDto.toRideStop(): RideStop? {
     val arr = TimeUtil.parse(arrivalTime) ?: return null
     return RideStop(
         stopCode = stopCode ?: return null,
@@ -197,5 +234,7 @@ private fun GtfsRideStopDto.toRideStop(): RideStop? {
         arrival = arr,
         departure = TimeUtil.parse(departureTime) ?: arr,
         shapeDistM = shapeDistTraveled ?: if (stopSequence == 1) 0 else null,
+        pickupAllowed = pickupType != 1,
+        dropOffAllowed = dropOffType != 1,
     )
 }

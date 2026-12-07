@@ -73,6 +73,15 @@ interface StrideApi {
         @Query("order_by") orderBy: String = "stop_sequence asc",
     ): List<GtfsRideStopDto>
 
+    /** Full stop lists of several rides at once (the API needs a time window when more than one id is given). */
+    @GET("gtfs_ride_stops/list")
+    suspend fun rideStopsOfRides(
+        @Query("gtfs_ride_ids") rideIds: String,
+        @Query("arrival_time_from") arrivalFrom: String,
+        @Query("arrival_time_to") arrivalTo: String,
+        @Query("limit") limit: Int = 15000,
+    ): List<GtfsRideStopDto>
+
     /** Planned calls at one stop (by public stop code) in a time window: the arrivals board. */
     @GET("gtfs_ride_stops/list")
     suspend fun rideStopsAtStop(

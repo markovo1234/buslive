@@ -52,6 +52,12 @@ data class Line(
 
 /** Helpers for MOT long names: "Origin stop-Origin city<->Dest stop-Dest city-<dir><alt>". */
 object RouteNames {
+    /** Trains have no line number in the GTFS ("NaN"): show a train sign instead. */
+    fun shortName(raw: String?, routeType: String?): String {
+        val n = raw?.trim().orEmpty()
+        return if (n.isEmpty() || n.equals("NaN", ignoreCase = true)) (if (routeType == "2") "\uD83D\uDE86" else "?") else n
+    }
+
     private val trailingCode = Regex("-[0-9]+[#0-9A-Za-z]*$")
 
     fun destination(longName: String): String {
@@ -109,6 +115,8 @@ data class RideStop(
     val arrival: Instant,
     val departure: Instant,
     val shapeDistM: Int?,
+    val pickupAllowed: Boolean = true,
+    val dropOffAllowed: Boolean = true,
 ) {
     val point get() = GeoPoint(lat, lon)
 }
@@ -151,6 +159,9 @@ data class Arrival(
     val rideStartKnown: Boolean = true,
     /** Math guess for a later time (see DelayGuess); null when live data or "now" is shown. */
     val guess: Guess? = null,
+    val pickupAllowed: Boolean = true,
+    /** GTFS route_type: "2" = train, "3" = bus, "0" = light rail. */
+    val routeType: String? = null,
 ) {
     /** Best guess of arrival time: live estimate, else math guess, else planned. */
     val best: Instant get() = live?.eta ?: guess?.eta ?: planned

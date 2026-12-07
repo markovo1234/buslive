@@ -75,7 +75,7 @@ const OP_COLORS = { 2: '#37474F', 3: '#2E7D32', 4: '#6A1B9A', 5: '#1565C0', 6: '
   16: '#C62828', 18: '#EF6C00', 20: '#4E342E', 21: '#558B2F', 22: '#00695C', 23: '#0097A7', 24: '#827717', 25: '#7B1FA2', 31: '#283593', 32: '#3949AB',
   33: '#00796B', 34: '#9E9D24', 35: '#D84315', 37: '#F9A825', 38: '#F57F17', 135: '#1B5E20' };
 const opColor = ref => OP_COLORS[ref] || '#455A64';
-const badge = (n, op) => `<span class="badge" style="background:${opColor(op)}">${esc(n)}</span>`;
+const badge = (n, op) => `<span class="badge" style="background:${opColor(op)}">${esc(!n || n === 'NaN' ? '🚆' : n)}</span>`;
 
 // ---------------------------------------------------------------- static data (built daily by CI)
 let STOPS = [], STOP = new Map(), LINES = {};

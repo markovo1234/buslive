@@ -303,4 +303,5 @@
     <string name="guidance_note">הניווט ממשיך לעבוד גם כשהמסך כבוי. התראות התחנה מבוססות על ה-GPS של הטלפון. כשאתם רחוקים ה-GPS נבדק פחות, כדי לחסוך בסוללה.</string>
     <string name="share_trip_text">אני בקו %1$s לתחנה %2$s, בדרך אל %3$s. הגעה משוערת %4$s. (דרך BusLive)</string>
     <string name="share_trip_walk_text">אני בדרך אל %1$s. הגעה משוערת %2$s. (דרך BusLive)</string>
+    <string name="planning_long_hint">בין עירוני: בודק גם קווים בין עירוניים ורכבות, עד דקה.</string>
 </resources>

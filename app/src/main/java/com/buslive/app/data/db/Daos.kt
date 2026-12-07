@@ -35,6 +35,13 @@ interface StopDao {
     )
     suspend fun inBounds(south: Double, west: Double, north: Double, east: Double, limit: Int): List<StopEntity>
 
+    /** Central bus stations ("מרכזית" in the name) and train stations (no city) in a box: transfer hubs. */
+    @Query(
+        "SELECT * FROM stops WHERE lat BETWEEN :south AND :north AND lon BETWEEN :west AND :east " +
+            "AND (name LIKE '%מרכזית%' OR city = '') LIMIT 500"
+    )
+    suspend fun hubsInBounds(south: Double, west: Double, north: Double, east: Double): List<StopEntity>
+
     @Query(
         "SELECT * FROM stops WHERE name LIKE '%' || :q || '%' OR city LIKE :q || '%' " +
             "ORDER BY CASE WHEN name LIKE :q || '%' THEN 0 ELSE 1 END, length(name) LIMIT :limit"

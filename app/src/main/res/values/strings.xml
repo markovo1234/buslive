@@ -298,4 +298,5 @@
     <string name="guidance_note">Directions keep running with the screen off. Stop alerts use your phone GPS. GPS checks less often while you are far away to save battery.</string>
     <string name="share_trip_text">I\'m on bus line %1$s to %2$s, heading to %3$s. ETA %4$s. (via BusLive)</string>
     <string name="share_trip_walk_text">I\'m on my way to %1$s. ETA %2$s. (via BusLive)</string>
+    <string name="planning_long_hint">City to city: also checks intercity buses and trains, up to a minute.</string>
 </resources>

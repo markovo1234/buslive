@@ -162,6 +162,11 @@ fun PlannerScreen(
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Spacer(Modifier.height(6.dp))
                     Text(stringResource(R.string.planning), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        stringResource(R.string.planning_long_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 // Map stays on top while the options scroll below it.
                 if (state.options.isNotEmpty() && state.to != null) TripPreviewMap(state.selected)

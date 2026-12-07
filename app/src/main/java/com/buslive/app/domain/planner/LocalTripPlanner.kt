@@ -30,7 +30,20 @@ class LocalTripPlanner @Inject constructor(
     private data class Board(val stop: Stop, val walkM: Double, val arrival: Arrival)
 
     /** First a normal search; if no bus is found, a second, wider one (more walking, longer wait). */
+    private val longSearch = LongTripSearch(object : TransitSource {
+        override suspend fun nearestStops(p: GeoPoint, count: Int, radiusM: Double) = static.nearestStops(p, count, radiusM)
+        override suspend fun hubStops(p: GeoPoint, radiusM: Double) = static.hubStops(p, radiusM)
+        override suspend fun arrivals(stopCode: Int, from: Instant, to: Instant, limit: Int) =
+            schedule.arrivals(stopCode, from, to, includeDropOffOnly = true, limit = limit)
+        override suspend fun rideStops(rideIds: Collection<Long>, around: Instant) = schedule.rideStops(rideIds, around)
+    })
+
     override suspend fun plan(from: GeoPoint, to: GeoPoint, departAt: Instant): List<TripOption> {
+        // City to city: intercity buses, trains and up to two changes.
+        if (Geo.distanceM(from, to) >= LongTripSearch.LONG_TRIP_M) {
+            val long = catching { longSearch.search(from, to, departAt) }.getOrNull().orEmpty()
+            if (long.isNotEmpty()) return long
+        }
         val first = catching { planOnce(from, to, departAt, WALK_RADIUS_M, ORIGIN_WINDOW, 8) }
         val found = first.getOrNull().orEmpty()
         if (found.any { it.busLegs.isNotEmpty() }) return found

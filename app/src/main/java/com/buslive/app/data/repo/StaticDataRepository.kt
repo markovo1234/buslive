@@ -11,6 +11,7 @@ import com.buslive.app.data.prefs.SettingsRepository
 import com.buslive.app.domain.model.BBox
 import com.buslive.app.domain.model.GeoPoint
 import com.buslive.app.domain.model.Line
+import com.buslive.app.domain.model.RouteNames
 import com.buslive.app.domain.model.Stop
 import com.buslive.app.domain.util.Geo
 import com.buslive.app.domain.util.TimeUtil
@@ -105,6 +106,12 @@ class StaticDataRepository @Inject constructor(
     suspend fun stopsInBounds(b: BBox, limit: Int = 3000): List<Stop> =
         stopDao.inBounds(b.south, b.west, b.north, b.east, limit).map { it.toDomain() }
 
+    /** Central bus stations and train stations within [radiusM] of [p]. */
+    suspend fun hubStops(p: GeoPoint, radiusM: Double): List<Stop> {
+        val b = BBox.around(p, radiusM)
+        return stopDao.hubsInBounds(b.south, b.west, b.north, b.east).map { it.toDomain() }
+    }
+
     /** Nearest stops by straight-line distance, searching outward until enough are found. */
     suspend fun nearestStops(p: GeoPoint, count: Int, maxRadiusM: Double = 3000.0): List<Pair<Stop, Double>> {
         var radius = 400.0
@@ -167,7 +174,7 @@ private fun GtfsRouteDto.toEntity() = RouteEntity(
     gtfsRouteId = id,
     date = date,
     operatorRef = operatorRef,
-    shortName = shortName.orEmpty(),
+    shortName = RouteNames.shortName(shortName, routeType),
     longName = longName.orEmpty(),
     mkt = mkt.orEmpty(),
     direction = direction.orEmpty(),
