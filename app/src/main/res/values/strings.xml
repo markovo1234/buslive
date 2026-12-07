@@ -102,6 +102,12 @@
     <string name="stop">Stop</string>
     <string name="stop_code">Code %1$d</string>
     <string name="stop_code_title">Stop %1$d</string>
+    <string name="time_now">Now</string>
+    <string name="time_later">Later today…</string>
+    <string name="time_at">At %1$s</string>
+    <string name="time_pick_title">When do you want to leave?</string>
+    <string name="guess_note">Guess: timetable + today\'s live delay of each line (fades out over an hour) + the usual delay at that time of day. The range grows the further ahead you look.</string>
+    <string name="guess_range">⁦%1$s–%2$s⁩ · planned %3$s</string>
     <string name="loading_arrivals">Loading next buses…</string>
     <string name="no_arrivals">No buses in the next 3 hours</string>
     <string name="show_on_map">Show on map</string>

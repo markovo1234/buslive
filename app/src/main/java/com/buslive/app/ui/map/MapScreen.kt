@@ -517,6 +517,7 @@ private fun StopPanel(code: Int, onClose: () -> Unit, actions: StopActions, vm: 
             actions = actions,
             onRetry = vm::retry,
             onRemind = vm::remind,
+            onSetTime = vm::setTime,
             modifier = Modifier.heightIn(max = 380.dp),
         )
     }

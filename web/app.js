@@ -23,6 +23,7 @@ const T = {
     then: t => `אחר כך ${t}`, noArrivals: 'אין אוטובוסים ב-3 השעות הקרובות', code: c => `קוד ${c}`,
     follow: 'מעקב', following: 'במעקב ✓', showLine: 'הצגת הקו', speed: k => `${k} קמ״ש`, stale: 'מיקום ישן',
     nearMe: 'תחנות סביבך', walk: m => `${m} דק׳ הליכה`, noGeo: 'אי אפשר לקבל מיקום. אשרו מיקום בדפדפן.',
+    timeNow: 'עכשיו', guessNote: 'הערכה: לוח הזמנים + העיכוב החי של הקו היום (נחלש לאורך שעה) + העיכוב הרגיל בשעה הזו.',
     lineBuses: n => `${n} אוטובוסים חיים בקו`, clear: 'ניקוי', directions: 'פתיחה באפליקציה', vehicle: v => `אוטובוס ${v}`,
   },
   en: {
@@ -40,6 +41,7 @@ const T = {
     then: t => `Then ${t}`, noArrivals: 'No buses in the next 3 hours', code: c => `Code ${c}`,
     follow: 'Follow', following: 'Following ✓', showLine: 'Show line', speed: k => `${k} km/h`, stale: 'old position',
     nearMe: 'Stops around you', walk: m => `${m} min walk`, noGeo: 'Can\'t get your location. Allow location in the browser.',
+    timeNow: 'Now', guessNote: 'Guess: timetable + today\'s live delay of the line (fades out over an hour) + the usual delay at that time of day.',
     lineBuses: n => `${n} live buses on this line`, clear: 'Clear', directions: 'Open in app', vehicle: v => `Bus ${v}`,
   },
 };
@@ -297,7 +299,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 // ---------------------------------------------------------------- panel
 function openPanel(kind, html) { const p = $('panel'); p.dataset.kind = kind; $('panelBody').innerHTML = html; p.hidden = false; }
 function closePanel() {
-  $('panel').hidden = true; selectedBus = null; follow = null;
+  $('panel').hidden = true; selectedBus = null; follow = null; stopAt = null;
   if (map.getLayer('busSel')) map.setFilter('busSel', ['==', ['get', 'id'], '']);
 }
 $('panelClose').onclick = closePanel;
@@ -327,13 +329,49 @@ function renderBus(id) {
 
 // ---------------------------------------------------------------- stop panel
 const arrivalsCache = new Map();
+/* Math guess for a later time: timetable + today's live delay (fades out over ~1 h) + usual delay at that hour.
+   delay(h) = live·e^(−h/60) + typical·(1 − e^(−h/60)); range ±(1 + 0.04h + 0.3|delay|) min. */
+function typicalDelay(d) {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: 'numeric', minute: 'numeric', weekday: 'short', hour12: false }).formatToParts(d);
+  const g = k => (p.find(x => x.type === k) || {}).value;
+  const h = +g('hour') + +g('minute') / 60, wd = g('weekday'), work = wd !== 'Fri' && wd !== 'Sat';
+  if (h < 6 || h >= 22) return .5;
+  if (work && ((h >= 7 && h <= 9.5) || (h >= 15.5 && h <= 19))) return 4;
+  return work ? 2 : 1;
+}
+function guessArrival(planned, liveDelay) {
+  const h = Math.max(0, (planned - Date.now()) / 60000), w = Math.exp(-h / 60), typ = typicalDelay(planned);
+  const delay = liveDelay != null ? Math.max(-5, Math.min(30, liveDelay)) * w + typ * (1 - w) : typ;
+  const spread = 1 + .04 * h + .3 * Math.abs(delay);
+  return { eta: new Date(+planned + delay * 60000), low: new Date(Math.max(+planned - 60000, +planned + (delay - spread) * 60000)), high: new Date(+planned + (delay + spread) * 60000) };
+}
+let stopAt = null; // null = now, else Date (later today)
+
 async function openStop(code) {
   code = Number(code);
   const s = STOP.get(code);
   if (s) map.easeTo({ center: [s.lon, s.lat], zoom: Math.max(map.getZoom(), 16) });
+  const timeRow = `<div class="actions"><button class="chip ${stopAt ? '' : 'active'}" id="tNow">${t('timeNow')}</button>
+    <label class="chip ${stopAt ? 'active' : ''}">🕒 <input id="tAt" type="time" value="${stopAt ? hhmm(stopAt) : ''}" style="border:0;background:transparent;color:inherit;font:inherit"></label></div>
+    ${stopAt ? `<div class="small" style="padding:0 16px 6px;color:var(--warn)">${t('guessNote')}</div>` : ''}`;
   const head = `<div class="ph"><h3>${esc(s ? s.name : '#' + code)}</h3><div class="sub">${esc(s ? s.city + ' · ' : '')}${t('code', code)}</div>
-    <div class="sub" id="stopUpdated"></div></div>`;
+    <div class="sub" id="stopUpdated"></div></div>` + timeRow;
+  const wire = () => {
+    $('tNow').onclick = () => { stopAt = null; openStop(code); };
+    $('tAt').onchange = e => {
+      const [hh, mm] = e.target.value.split(':').map(Number);
+      if (isNaN(hh)) return;
+      const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
+      const guess = new Date(`${ymd}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00Z`);
+      // Israel local → UTC (difference between Jerusalem wall clock and UTC right now).
+      const jer = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jerusalem' })), utc = new Date(new Date().toLocaleString('en-US', { timeZone: 'UTC' }));
+      const at = new Date(+guess - (jer - utc));
+      stopAt = at > Date.now() + 10 * 60000 ? at : null;
+      openStop(code);
+    };
+  };
   openPanel('stop', head + `<div class="loading">${t('loading')}</div>`);
+  wire();
   try {
     const now = Date.now();
     const rows = (await api('/gtfs_ride_stops/list', { gtfs_stop__code: code, arrival_time_from: apiTime(now - 120000), arrival_time_to: apiTime(now + 3 * 3600000), limit: 400, order_by: 'arrival_time asc' }))
@@ -353,19 +391,38 @@ async function openStop(code) {
       const g = groups.get(r.gtfs_route__line_ref) || [];
       g.push({ r, est, best }); groups.set(r.gtfs_route__line_ref, g);
     }
-    const sorted = [...groups.entries()].map(([ref, g]) => [ref, g.sort((a, b) => a.best - b.best)]).sort((a, b) => a[1][0].best - b[1][0].best);
+    let sorted = [...groups.entries()].map(([ref, g]) => [ref, g.sort((a, b) => a.best - b.best)]).sort((a, b) => a[1][0].best - b[1][0].best);
+    if (stopAt) {
+      // Today's live delay per line (median), then guess every planned arrival around the chosen time.
+      const per = new Map();
+      for (const [ref, g] of sorted) { const d = g.filter(x => x.est).map(x => (x.est.eta - new Date(x.r.arrival_time)) / 60000).sort((a, b) => a - b); if (d.length) per.set(ref, d[d.length >> 1]); }
+      const all = [...per.values()].sort((a, b) => a - b), overall = all.length ? all[all.length >> 1] : null;
+      const fut = (await api('/gtfs_ride_stops/list', { gtfs_stop__code: code, arrival_time_from: apiTime(+stopAt - 300000), arrival_time_to: apiTime(+stopAt + 7200000), limit: 400, order_by: 'arrival_time asc' }))
+        .filter(r => r.pickup_type !== 1);
+      const fg = new Map();
+      for (const r of fut) {
+        const gu = guessArrival(new Date(r.arrival_time), per.has(r.gtfs_route__line_ref) ? per.get(r.gtfs_route__line_ref) : overall);
+        const g = fg.get(r.gtfs_route__line_ref) || []; g.push({ r, est: null, guess: gu, best: gu.eta }); fg.set(r.gtfs_route__line_ref, g);
+      }
+      sorted = [...fg.entries()].map(([ref, g]) => [ref, g.sort((a, b) => a.best - b.best)]).sort((a, b) => a[1][0].best - b[1][0].best);
+    }
     if ($('panel').dataset.kind !== 'stop') return;
     const html = sorted.length ? sorted.map(([ref, g]) => {
       const f = g[0], l = line(ref);
+      if (f.guess) return `<div class="row" data-line="${ref}">${badge(f.r.gtfs_route__route_short_name, f.r.gtfs_route__operator_ref)}
+        <div class="grow"><div class="t">${esc(t('to', l ? l.dest : ''))}</div><div class="sub">${esc(f.r.gtfs_route__agency_name || '')}${g.length > 1 ? ' · ' + t('then', g.slice(1, 4).map(x => '≈' + hhmm(x.best)).join(', ')) : ''}</div></div>
+        <div><div class="mins" style="color:var(--warn)">≈ ${hhmm(f.guess.eta)}</div><div class="sub"><bdi dir="ltr">${hhmm(f.guess.low)}–${hhmm(f.guess.high)}</bdi> · ${t('planned', hhmm(f.r.arrival_time))}</div></div></div>`;
       return `<div class="row" data-line="${ref}">${badge(f.r.gtfs_route__route_short_name, f.r.gtfs_route__operator_ref)}
         <div class="grow"><div class="t">${esc(t('to', l ? l.dest : ''))}</div><div class="sub">${esc(f.r.gtfs_route__agency_name || '')}${g.length > 1 ? ' · ' + t('then', g.slice(1, 4).map(x => hhmm(x.best) + (x.est ? '•' : '')).join(', ')) : ''}</div></div>
         <div><div class="mins ${f.est ? 'live' : ''}">${minsText(f.best)}</div>${f.est ? `<span class="tag">${t('estimate')}</span>` : `<div class="sub">${t('planned', hhmm(f.r.arrival_time))}</div>`}</div></div>`;
     }).join('') : `<div class="loading">${t('noArrivals')}</div>`;
     $('panelBody').innerHTML = head + html;
+    wire();
     $('stopUpdated').textContent = t('updated', t('ago', 0)) + (live.length ? ' · ' + t('liveCount', live.length) : '');
     $('panelBody').querySelectorAll('[data-line]').forEach(el => el.onclick = () => showLine(Number(el.dataset.line)));
   } catch {
     $('panelBody').innerHTML = head + `<div class="loading" id="retry">${t('error')}</div>`;
+    wire();
     $('retry').onclick = () => openStop(code);
   }
 }

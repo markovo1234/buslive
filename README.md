@@ -119,6 +119,13 @@ Debug and release builds have different app ids (`com.buslive.app.debug` / `com.
 * Long-press the map → dropped pin: directions to here, save as Home / Work / place.
 * ⓘ legend explains live vs. planned data.
 
+### 🕒 Later today (math guess)
+On any stop, tap **Later today…** and pick a time (e.g. it's 12:00 and you leave at 15:00). BusLive shows the
+timetable around that time plus a **guessed real time and range** for each bus:
+`delay = today's live delay of the line × e^(−h/60) + usual delay at that hour × (1 − e^(−h/60))`,
+range `±(1 + 0.04·h + 0.3·|delay|)` min, where h = minutes ahead. Rush hours (Sun–Thu 7:00–9:30, 15:30–19:00)
+count 4 min, other daytime 2 min, weekends 1 min, night 0.5 min. Always labeled as a guess. Same on the website.
+
 ### 📍 Near me
 Closest stops (distance + walking minutes) with the next buses per line, live tags, pull to refresh, auto refresh 30 s.
 

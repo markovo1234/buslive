@@ -102,15 +102,18 @@ fun StopHeader(state: StopDetailsState, onToggleFavorite: () -> Unit, trailing: 
     }
 }
 
-@Composable
+@androidx.compose.runtime.Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun StopDetailsList(
     state: StopDetailsState,
     actions: StopActions,
     onRetry: () -> Unit,
     onRemind: (Arrival) -> Boolean,
     modifier: Modifier = Modifier,
+    onSetTime: ((java.time.Instant?) -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
 ) {
+    var pickTime by remember { mutableStateOf(false) }
     val now by rememberNow()
     val context = LocalContext.current
     var expanded by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -144,6 +147,31 @@ fun StopDetailsList(
                 }
             }
         }
+        if (onSetTime != null) item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.FilterChip(
+                    selected = state.at == null,
+                    onClick = { onSetTime(null) },
+                    label = { Text(stringResource(R.string.time_now)) },
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = state.at != null,
+                    onClick = { pickTime = true },
+                    label = { Text(state.at?.let { stringResource(R.string.time_at, TimeUtil.formatTime(it)) } ?: stringResource(R.string.time_later)) },
+                    leadingIcon = { Icon(Icons.Outlined.Schedule, null, Modifier.size(AssistChipDefaults.IconSize)) },
+                )
+            }
+            if (state.at != null) Text(
+                stringResource(R.string.guess_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
         when {
             state.lines.isEmpty() && state.loading -> item { LoadingState(text = stringResource(R.string.loading_arrivals)) }
             state.lines.isEmpty() && state.error != null -> item { ErrorState(state.error, onRetry) }
@@ -176,7 +204,23 @@ fun StopDetailsList(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    Column(horizontalAlignment = Alignment.End) {
+                    val g = first.guess
+                    if (g != null) Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            "≈ " + TimeUtil.formatTime(g.eta),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.tertiary,
+                        )
+                        Text(
+                            stringResource(
+                                R.string.guess_range, TimeUtil.formatTime(g.low), TimeUtil.formatTime(g.high),
+                                TimeUtil.formatTime(first.planned),
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else Column(horizontalAlignment = Alignment.End) {
                         Text(
                             minutesText(first.best, now),
                             style = MaterialTheme.typography.titleMedium,
@@ -240,5 +284,23 @@ fun StopDetailsList(
             HorizontalDivider(Modifier.padding(start = 68.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         }
         item { Spacer(Modifier.size(16.dp)) }
+    }
+
+    if (pickTime && onSetTime != null) {
+        val nowLocal = java.time.LocalTime.now(TimeUtil.ZONE).plusHours(1)
+        val tp = androidx.compose.material3.rememberTimePickerState(initialHour = nowLocal.hour, initialMinute = 0, is24Hour = true)
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pickTime = false },
+            title = { Text(stringResource(R.string.time_pick_title)) },
+            text = { androidx.compose.material3.TimePicker(state = tp) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    // Today only: future days are not in the timetable data.
+                    onSetTime(TimeUtil.today().atTime(tp.hour, tp.minute).atZone(TimeUtil.ZONE).toInstant())
+                    pickTime = false
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { pickTime = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }

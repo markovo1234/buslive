@@ -103,6 +103,12 @@
     <string name="stop">תחנה</string>
     <string name="stop_code">קוד %1$d</string>
     <string name="stop_code_title">תחנה %1$d</string>
+    <string name="time_now">עכשיו</string>
+    <string name="time_later">מאוחר יותר היום…</string>
+    <string name="time_at">ב-%1$s</string>
+    <string name="time_pick_title">מתי רוצים לצאת?</string>
+    <string name="guess_note">הערכה: לוח הזמנים + העיכוב החי של כל קו היום (נחלש לאורך שעה) + העיכוב הרגיל בשעה הזו. הטווח גדל ככל שמסתכלים רחוק יותר.</string>
+    <string name="guess_range">⁦%1$s–%2$s⁩ · מתוכנן %3$s</string>
     <string name="loading_arrivals">טוען אוטובוסים קרובים…</string>
     <string name="no_arrivals">אין אוטובוסים ב-3 השעות הקרובות</string>
     <string name="show_on_map">הצגה במפה</string>

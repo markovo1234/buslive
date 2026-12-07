@@ -7,6 +7,7 @@ import com.buslive.app.data.repo.LiveRepository
 import com.buslive.app.data.repo.ScheduleRepository
 import com.buslive.app.data.repo.StaticDataRepository
 import com.buslive.app.domain.ArrivalEstimator
+import com.buslive.app.domain.DelayGuess
 import com.buslive.app.domain.model.AppError
 import com.buslive.app.domain.model.Arrival
 import com.buslive.app.domain.model.LiveBus
@@ -47,6 +48,8 @@ data class StopDetailsState(
     val lastUpdated: Instant? = null,
     val isFavorite: Boolean = false,
     val liveCount: Int = 0,
+    /** null = now (live). Otherwise a later time today: planned times + a math guess of the real time. */
+    val at: Instant? = null,
 )
 
 @HiltViewModel
@@ -85,6 +88,13 @@ class StopDetailsViewModel @Inject constructor(
         }
     }
 
+    /** Show buses around a later time today ("I leave at 15:00"), or back to now with null. */
+    fun setTime(at: Instant?) {
+        val t = at?.takeIf { it > Instant.now().plusSeconds(10 * 60) }
+        _state.update { it.copy(at = t, lines = emptyList(), loading = true) }
+        viewModelScope.launch { refresh() }
+    }
+
     fun retry() {
         viewModelScope.launch { refresh() }
     }
@@ -99,12 +109,20 @@ class StopDetailsViewModel @Inject constructor(
             val soonLines = arrivals.filter { it.planned < now + Duration.ofMinutes(60) }
                 .map { it.lineRef }.distinct().take(10)
             val buses = runCatching { busesFor(soonLines) }.getOrDefault(emptyList())
-            ArrivalEstimator.attachLive(arrivals, buses, now) to buses.size
+            val liveNow = ArrivalEstimator.attachLive(arrivals, buses, now)
+            val at = _state.value.at
+            if (at == null) liveNow to buses.size
+            else {
+                // Later time: timetable around it + guess from today's live delays and the time of day.
+                val future = schedule.arrivals(code, from = at.minus(Duration.ofMinutes(5)), to = at.plus(Duration.ofHours(2)))
+                DelayGuess.apply(future, liveNow, now) to buses.size
+            }
         }
         result.onSuccess { (arrivals, liveCount) ->
             val now = Instant.now()
+            val from = _state.value.at?.minus(Duration.ofMinutes(5)) ?: now.minusSeconds(60)
             val lines = arrivals
-                .filter { it.best >= now.minusSeconds(60) }
+                .filter { it.best >= from }
                 .groupBy { it.lineRef }
                 .map { (ref, list) ->
                     val sorted = list.sortedBy { it.best }

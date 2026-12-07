@@ -149,10 +149,15 @@ data class Arrival(
     val tripNumber: String? = null,
     /** False when the API had no ride start time and [rideStart] is just a placeholder. */
     val rideStartKnown: Boolean = true,
+    /** Math guess for a later time (see DelayGuess); null when live data or "now" is shown. */
+    val guess: Guess? = null,
 ) {
-    /** Best guess of arrival time: live estimate if any, else planned. */
-    val best: Instant get() = live?.eta ?: planned
+    /** Best guess of arrival time: live estimate, else math guess, else planned. */
+    val best: Instant get() = live?.eta ?: guess?.eta ?: planned
 }
+
+/** Guessed real arrival: most likely time and a likely range. */
+data class Guess(val eta: Instant, val low: Instant, val high: Instant, val delayMin: Double)
 
 enum class FavoriteType { STOP, LINE, PLACE }
 enum class PlaceKind { HOME, WORK, CUSTOM }

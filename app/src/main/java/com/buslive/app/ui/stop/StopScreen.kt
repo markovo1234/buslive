@@ -53,6 +53,7 @@ fun StopScreen(
             actions = actions,
             onRetry = vm::retry,
             onRemind = vm::remind,
+            onSetTime = vm::setTime,
             modifier = Modifier.fillMaxSize().padding(padding),
             header = { StopHeader(state, onToggleFavorite = vm::toggleFavorite) },
         )
